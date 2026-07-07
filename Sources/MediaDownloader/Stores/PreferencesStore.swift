@@ -2,6 +2,7 @@ import Foundation
 
 final class PreferencesStore {
     private let downloadFolderKey = "downloadFolderPath"
+    private let videoQualityKey = "videoQuality"
     private let hotKeyPrefix = "hotKeyShortcut."
     private let defaults: UserDefaults
 
@@ -21,6 +22,20 @@ final class PreferencesStore {
         }
         set {
             defaults.set(newValue.path, forKey: downloadFolderKey)
+        }
+    }
+
+    var videoQuality: VideoQuality {
+        get {
+            guard let raw = defaults.string(forKey: videoQualityKey),
+                  let quality = VideoQuality(rawValue: raw) else {
+                return .default
+            }
+
+            return quality
+        }
+        set {
+            defaults.set(newValue.rawValue, forKey: videoQualityKey)
         }
     }
 

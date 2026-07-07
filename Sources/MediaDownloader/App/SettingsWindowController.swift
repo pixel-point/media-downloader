@@ -9,7 +9,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         self.preferences = preferences
         self.onCheckForUpdates = onCheckForUpdates
 
-        let contentSize = NSSize(width: 560, height: 430)
+        let contentSize = NSSize(width: 560, height: 558)
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: contentSize),
             styleMask: [.titled, .closable, .fullSizeContentView],
@@ -19,6 +19,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         window.title = "Settings"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
+        window.appearance = NSAppearance(named: .darkAqua)
         window.isMovableByWindowBackground = true
         window.backgroundColor = SettingsColors.windowBackground
         window.minSize = contentSize
@@ -80,10 +81,12 @@ private final class SettingsRootView: NSView {
 
         let generalTitle = sectionTitle("General")
         let generalCard = GeneralSettingsCard(onCheckForUpdates: onCheckForUpdates)
+        let downloadsTitle = sectionTitle("Downloads")
+        let downloadsCard = DownloadSettingsCard(preferences: preferences)
         let shortcutsTitle = sectionTitle("Shortcuts")
         let shortcutsCard = ShortcutSettingsCard(preferences: preferences)
 
-        [generalTitle, generalCard, shortcutsTitle, shortcutsCard].forEach {
+        [generalTitle, generalCard, downloadsTitle, downloadsCard, shortcutsTitle, shortcutsCard].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             addSubview($0)
         }
@@ -97,8 +100,16 @@ private final class SettingsRootView: NSView {
             generalCard.topAnchor.constraint(equalTo: generalTitle.bottomAnchor, constant: 22),
             generalCard.heightAnchor.constraint(equalToConstant: 96),
 
+            downloadsTitle.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.leading),
+            downloadsTitle.topAnchor.constraint(equalTo: generalCard.bottomAnchor, constant: 30),
+
+            downloadsCard.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.leading),
+            downloadsCard.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.leading),
+            downloadsCard.topAnchor.constraint(equalTo: downloadsTitle.bottomAnchor, constant: 20),
+            downloadsCard.heightAnchor.constraint(equalToConstant: 58),
+
             shortcutsTitle.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.leading),
-            shortcutsTitle.topAnchor.constraint(equalTo: generalCard.bottomAnchor, constant: 30),
+            shortcutsTitle.topAnchor.constraint(equalTo: downloadsCard.bottomAnchor, constant: 30),
 
             shortcutsCard.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.leading),
             shortcutsCard.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.leading),
@@ -187,6 +198,58 @@ private final class GeneralSettingsCard: NSView {
         return normalizedVersion.lowercased().hasPrefix("v")
             ? normalizedVersion
             : "v\(normalizedVersion)"
+    }
+}
+
+private final class DownloadSettingsCard: NSView {
+    private let preferences: PreferencesStore
+    private let qualityPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
+
+    init(preferences: PreferencesStore) {
+        self.preferences = preferences
+        super.init(frame: .zero)
+        setupCardLayer()
+
+        let title = NSTextField(labelWithString: "Video quality")
+        title.font = .systemFont(ofSize: 13, weight: .regular)
+        title.textColor = .labelColor
+        title.translatesAutoresizingMaskIntoConstraints = false
+
+        for quality in VideoQuality.allCases {
+            qualityPopUp.addItem(withTitle: quality.displayName)
+            qualityPopUp.lastItem?.representedObject = quality
+        }
+
+        let currentIndex = VideoQuality.allCases.firstIndex(of: preferences.videoQuality) ?? 0
+        qualityPopUp.selectItem(at: currentIndex)
+        qualityPopUp.font = .systemFont(ofSize: 13, weight: .regular)
+        qualityPopUp.target = self
+        qualityPopUp.action = #selector(qualityChanged)
+        qualityPopUp.translatesAutoresizingMaskIntoConstraints = false
+
+        addSubview(title)
+        addSubview(qualityPopUp)
+
+        NSLayoutConstraint.activate([
+            title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 15),
+            title.centerYAnchor.constraint(equalTo: centerYAnchor),
+
+            qualityPopUp.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
+            qualityPopUp.centerYAnchor.constraint(equalTo: centerYAnchor),
+            qualityPopUp.widthAnchor.constraint(equalToConstant: 190)
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    @objc private func qualityChanged() {
+        guard let quality = qualityPopUp.selectedItem?.representedObject as? VideoQuality else {
+            return
+        }
+
+        preferences.videoQuality = quality
     }
 }
 

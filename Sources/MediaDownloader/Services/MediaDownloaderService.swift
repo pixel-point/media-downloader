@@ -20,20 +20,30 @@ enum MediaDownloaderError: LocalizedError {
 actor MediaDownloaderService {
     private let fileManager = FileManager.default
 
-    func download(sourceURL: String, destinationFolder: URL) async throws -> DownloadResult {
+    func download(
+        sourceURL: String,
+        destinationFolder: URL,
+        quality: VideoQuality = .default
+    ) async throws -> DownloadResult {
         try await requireTool("yt-dlp")
         try await requireTool("ffmpeg")
         try fileManager.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
 
         let startDate = Date()
+        // High-resolution formats often exist only as VP9. No explicit
+        // --merge-output-format: yt-dlp then merges incompatible codecs into
+        // MKV (forcing mp4 would silently produce VP9-in-MP4), and
+        // --recode-video converts that to H.264 MP4 so thumbnails
+        // (AVFoundation) and QuickTime keep working.
         let arguments = [
             "yt-dlp",
             "--no-playlist",
             "--no-progress",
             "--restrict-filenames",
-            "--merge-output-format", "mp4",
             "--recode-video", "mp4",
-            "-S", "vcodec:h264,acodec:aac,ext:mp4:m4a",
+            "--postprocessor-args",
+            "VideoConvertor:-c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart",
+            "-S", quality.formatSort,
             "--paths", destinationFolder.path,
             "--output", "%(title).180B [%(id)s].%(ext)s",
             "--print", "after_move:%(filepath)s",

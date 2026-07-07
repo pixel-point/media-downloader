@@ -202,7 +202,11 @@ final class AppModel: ObservableObject {
         statusMessage = "Downloading..."
 
         do {
-            let result = try await downloader.download(sourceURL: sourceURL, destinationFolder: preferences.downloadFolder)
+            let result = try await downloader.download(
+                sourceURL: sourceURL,
+                destinationFolder: preferences.downloadFolder,
+                quality: preferences.videoQuality
+            )
             let thumbnailPath = try? await thumbnailGenerator.thumbnailPath(for: result.fileURL)
             let item = DownloadItem(
                 sourceURL: sourceURL,

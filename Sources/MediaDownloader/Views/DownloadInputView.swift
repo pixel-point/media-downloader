@@ -11,6 +11,7 @@ struct DownloadInputView: View {
     let onClearHistory: () -> Void
     let onOpenSettings: () -> Void
     let onFocusHistory: () -> Void
+    let onDismiss: () -> Void
     @State private var isHovering = false
 
     var body: some View {
@@ -20,9 +21,23 @@ struct DownloadInputView: View {
                 placeholder: "Paste Instagram, X, or YouTube URL",
                 onSubmit: onSubmit,
                 onPaste: onPaste,
-                onTab: onFocusHistory
+                onTab: onFocusHistory,
+                onEscape: onDismiss
             )
             .frame(height: 36)
+
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "x.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(.primary.opacity(0.45))
+                }
+                .buttonStyle(.plain)
+                .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                .accessibilityLabel("Clear input")
+            }
 
             if isDownloading {
                 CircularDownloadIndicator()

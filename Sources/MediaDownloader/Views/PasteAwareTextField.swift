@@ -7,6 +7,7 @@ struct PasteAwareTextField: NSViewRepresentable {
     let onSubmit: () -> Void
     let onPaste: () -> Void
     let onTab: () -> Void
+    var onEscape: (() -> Void)?
 
     func makeNSView(context: Context) -> PastingTextField {
         let textField = PastingTextField()
@@ -38,21 +39,24 @@ struct PasteAwareTextField: NSViewRepresentable {
 
         nsView.onPaste = onPaste
         nsView.setAdaptivePlaceholder(placeholder)
+        context.coordinator.onEscape = onEscape
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(text: $text, onSubmit: onSubmit, onTab: onTab)
+        Coordinator(text: $text, onSubmit: onSubmit, onTab: onTab, onEscape: onEscape)
     }
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
         @Binding private var text: String
         private let onSubmit: () -> Void
         private let onTab: () -> Void
+        var onEscape: (() -> Void)?
 
-        init(text: Binding<String>, onSubmit: @escaping () -> Void, onTab: @escaping () -> Void) {
+        init(text: Binding<String>, onSubmit: @escaping () -> Void, onTab: @escaping () -> Void, onEscape: (() -> Void)?) {
             _text = text
             self.onSubmit = onSubmit
             self.onTab = onTab
+            self.onEscape = onEscape
         }
 
         func controlTextDidChange(_ obj: Notification) {
@@ -68,6 +72,16 @@ struct PasteAwareTextField: NSViewRepresentable {
 
             if commandSelector == #selector(NSResponder.insertTab(_:)) {
                 onTab()
+                return true
+            }
+
+            if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+                if text.isEmpty {
+                    onEscape?()
+                } else {
+                    text = ""
+                    (control as? NSTextField)?.stringValue = ""
+                }
                 return true
             }
 

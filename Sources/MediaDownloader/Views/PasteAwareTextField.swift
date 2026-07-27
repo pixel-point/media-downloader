@@ -123,25 +123,64 @@ final class PastingTextField: NSTextField {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let vKeyCode: UInt16 = 9
-        let isPasteShortcut = event.modifierFlags.contains(.command)
-            && event.keyCode == vKeyCode
-
-        guard isPasteShortcut else {
+        guard event.modifierFlags.contains(.command) else {
             return super.performKeyEquivalent(with: event)
         }
 
-        if let editor = currentEditor() {
+        // Map key codes to standard editing actions
+        let keyCode = event.keyCode
+        let aKeyCode: UInt16 = 0   // Cmd+A: Select All
+        let cKeyCode: UInt16 = 8   // Cmd+C: Copy
+        let vKeyCode: UInt16 = 9   // Cmd+V: Paste
+        let xKeyCode: UInt16 = 7   // Cmd+X: Cut
+        let zKeyCode: UInt16 = 6   // Cmd+Z: Undo / Cmd+Shift+Z: Redo
+
+        guard let editor = currentEditor() else {
+            // No field editor available — handle paste as fallback
+            if keyCode == vKeyCode,
+               let pastedText = NSPasteboard.general.string(forType: .string) {
+                stringValue = pastedText
+                delegate?.controlTextDidChange?(
+                    Notification(name: NSControl.textDidChangeNotification, object: self)
+                )
+                DispatchQueue.main.async { [weak self] in
+                    self?.onPaste?()
+                }
+                return true
+            }
+            return super.performKeyEquivalent(with: event)
+        }
+
+        switch keyCode {
+        case aKeyCode:
+            editor.selectAll(self)
+            return true
+
+        case cKeyCode:
+            editor.copy(self)
+            return true
+
+        case xKeyCode:
+            editor.cut(self)
+            return true
+
+        case vKeyCode:
             editor.paste(self)
-        } else if let pastedText = NSPasteboard.general.string(forType: .string) {
-            stringValue = pastedText
-            delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: self))
-        }
+            DispatchQueue.main.async { [weak self] in
+                self?.onPaste?()
+            }
+            return true
 
-        DispatchQueue.main.async { [weak self] in
-            self?.onPaste?()
-        }
+        case zKeyCode:
+            if event.modifierFlags.contains(.shift) {
+                editor.undoManager?.redo()
+            } else {
+                editor.undoManager?.undo()
+            }
+            return true
 
-        return true
+        default:
+            return super.performKeyEquivalent(with: event)
+        }
     }
 }

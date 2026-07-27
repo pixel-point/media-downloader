@@ -33,7 +33,8 @@ struct ContentView: View {
                     onChooseFolder: model.chooseDownloadFolder,
                     onClearHistory: model.clearHistory,
                     onOpenSettings: model.showSettings,
-                    onFocusHistory: focusFirstHistoryItem
+                    onFocusHistory: focusFirstHistoryItem,
+                    onDismiss: dismissApp
                 )
                 .opacity(inputAppeared ? 1 : 0)
                 .blur(radius: inputAppeared ? 0 : 7)
@@ -310,6 +311,10 @@ struct ContentView: View {
 
             NSApp.keyWindow?.makeFirstResponder(input)
         }
+    }
+
+    private func dismissApp() {
+        NSApp.hide(nil)
     }
 
     private func findInputField(in view: NSView) -> PastingTextField? {

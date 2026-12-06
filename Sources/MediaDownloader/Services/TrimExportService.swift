@@ -54,6 +54,60 @@ actor TrimExportService {
         ]
     }
 
+    /// Converts a video (or a trimmed range of it) to an animated GIF.
+    /// Uses a two-stage palette in one ffmpeg pass so colors stay clean.
+    func exportGIF(sourceURL: URL, selection: TrimSelection?, to outputURL: URL) async throws -> URL {
+        if let selection, selection.end - selection.start < 0.25 {
+            throw TrimExportError.invalidRange
+        }
+
+        try? fileManager.removeItem(at: outputURL)
+        try fileManager.createDirectory(
+            at: outputURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+
+        let arguments = Self.gifArguments(sourceURL: sourceURL, selection: selection, outputURL: outputURL)
+        try await runProcess(executable: "/usr/bin/env", arguments: arguments)
+        return outputURL
+    }
+
+    nonisolated static let gifMaxWidth = 480
+    nonisolated static let gifFrameRate = 15
+
+    nonisolated static func gifArguments(sourceURL: URL, selection: TrimSelection?, outputURL: URL) -> [String] {
+        var arguments = ["ffmpeg", "-y", "-i", sourceURL.path]
+
+        if let selection {
+            arguments += [
+                "-ss", formatTime(selection.start),
+                "-t", formatTime(selection.end - selection.start)
+            ]
+        }
+
+        // Scale down, build a palette from the clip, then dither onto it (one pass, two branches).
+        let filter = "fps=\(gifFrameRate),scale='min(\(gifMaxWidth),iw)':-2:flags=lanczos,split[a][b];"
+            + "[a]palettegen=stats_mode=diff[p];"
+            + "[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle"
+
+        arguments += [
+            "-an",
+            "-vf", filter,
+            "-loop", "0",
+            outputURL.path
+        ]
+        return arguments
+    }
+
+    func gifSaveURL(for sourceURL: URL, selection: TrimSelection?) -> URL {
+        let folder = sourceURL.deletingLastPathComponent()
+        var name = sourceURL.deletingPathExtension().lastPathComponent
+        if let selection {
+            name += " trim \(Int(selection.start.rounded()))-\(Int(selection.end.rounded()))s"
+        }
+        return folder.appendingPathComponent(name).appendingPathExtension("gif")
+    }
+
     func saveURL(for sourceURL: URL, selection: TrimSelection) -> URL {
         let folder = sourceURL.deletingLastPathComponent()
         let name = sourceURL.deletingPathExtension().lastPathComponent

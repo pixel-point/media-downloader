@@ -18,6 +18,7 @@ Media Downloader lets you download, quickly copy, reveal, and trim videos from s
 - Keep a local download history with thumbnails.
 - Copy files again, reveal them in Finder, or open the original source URL from history.
 - Trim downloaded videos and either save the trimmed MP4 or copy the trimmed clip.
+- X/Twitter GIFs are detected automatically and saved as real `.gif` files (the MP4 is kept for preview and trimming; trims of a GIF export as GIF too).
 - Choose and persist a custom download folder.
 - Check GitHub Releases for app updates from the settings menu.
 

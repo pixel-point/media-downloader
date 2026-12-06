@@ -37,6 +37,7 @@ actor MediaDownloaderService {
             "--paths", destinationFolder.path,
             "--output", "%(title).180B [%(id)s].%(ext)s",
             "--print", "after_move:%(filepath)s",
+            "--print", "after_move:\(Self.metadataPrefix)%(extractor_key)s\t%(url,formats.-1.url,webpage_url)s",
             "--print", "after_move:%(title)s",
             sourceURL
         ]
@@ -49,8 +50,26 @@ actor MediaDownloaderService {
 
         let filePath = lines.first(where: { $0.hasPrefix("/") && fileManager.fileExists(atPath: $0) })
         let fileURL = try filePath.map(URL.init(fileURLWithPath:)) ?? newestMediaFile(in: destinationFolder, after: startDate)
-        let title = lines.last(where: { !$0.hasPrefix("/") }) ?? fileURL.deletingPathExtension().lastPathComponent
-        return DownloadResult(fileURL: fileURL, title: title)
+        let title = lines.last(where: { !$0.hasPrefix("/") && !$0.hasPrefix(Self.metadataPrefix) })
+            ?? fileURL.deletingPathExtension().lastPathComponent
+        let isAnimatedGIF = lines
+            .first(where: { $0.hasPrefix(Self.metadataPrefix) })
+            .map { Self.isAnimatedGIF(metadataLine: $0) } ?? false
+        return DownloadResult(fileURL: fileURL, title: title, isAnimatedGIF: isAnimatedGIF)
+    }
+
+    nonisolated static let metadataPrefix = "MDL-META:"
+
+    /// X serves GIFs as MP4s from `video.twimg.com/tweet_video/…`; real videos use
+    /// `ext_tw_video` / `amplify_video`. That path is the most reliable signal yt-dlp exposes.
+    nonisolated static func isAnimatedGIF(metadataLine: String) -> Bool {
+        let body = metadataLine.dropFirst(metadataPrefix.count)
+        let parts = body.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return false }
+
+        let extractor = parts[0].lowercased()
+        let mediaURL = parts[1].lowercased()
+        return extractor.hasPrefix("twitter") && mediaURL.contains("/tweet_video/")
     }
 
     private func requireTool(_ tool: String) async throws {

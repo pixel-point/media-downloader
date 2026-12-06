@@ -67,12 +67,12 @@ final class AppModel: ObservableObject {
     }
 
     func copyFile(_ item: DownloadItem) {
-        ClipboardService.copyFile(URL(fileURLWithPath: item.filePath))
+        ClipboardService.copyFile(URL(fileURLWithPath: item.shareFilePath))
         statusMessage = "Copied \(item.displayName)."
     }
 
     func revealInFinder(_ item: DownloadItem) {
-        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.filePath)])
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.shareFilePath)])
     }
 
     func openSourceURL(_ item: DownloadItem) {
@@ -168,6 +168,11 @@ final class AppModel: ObservableObject {
             throw TrimExportError.invalidRange
         }
 
+        if session.item.gifPath != nil {
+            let outputURL = await trimExporter.gifSaveURL(for: session.fileURL, selection: selection)
+            return try await trimExporter.exportGIF(sourceURL: session.fileURL, selection: selection, to: outputURL)
+        }
+
         let outputURL = await trimExporter.saveURL(for: session.fileURL, selection: selection)
         return try await trimExporter.exportTrim(
             sourceURL: session.fileURL,
@@ -179,6 +184,15 @@ final class AppModel: ObservableObject {
     func copyActiveTrim(_ selection: TrimSelection) async throws {
         guard let session = activeTrimSession else {
             throw TrimExportError.invalidRange
+        }
+
+        if session.item.gifPath != nil {
+            let outputURL = try await trimExporter.temporaryURL(for: session.fileURL)
+                .deletingPathExtension()
+                .appendingPathExtension("gif")
+            let gifURL = try await trimExporter.exportGIF(sourceURL: session.fileURL, selection: selection, to: outputURL)
+            ClipboardService.copyFile(gifURL)
+            return
         }
 
         let outputURL = try await trimExporter.temporaryURL(for: session.fileURL)
@@ -204,25 +218,40 @@ final class AppModel: ObservableObject {
         do {
             let result = try await downloader.download(sourceURL: sourceURL, destinationFolder: preferences.downloadFolder)
             let thumbnailPath = try? await thumbnailGenerator.thumbnailPath(for: result.fileURL)
+            let gifURL = result.isAnimatedGIF ? await convertToGIF(result.fileURL) : nil
             let item = DownloadItem(
                 sourceURL: sourceURL,
                 title: result.title,
                 filePath: result.fileURL.path,
                 thumbnailPath: thumbnailPath?.path,
-                createdAt: Date()
+                createdAt: Date(),
+                gifPath: gifURL?.path
             )
 
             history.insert(item, at: 0)
             historyStore.save(history)
-            ClipboardService.copyFile(result.fileURL)
+            ClipboardService.copyFile(URL(fileURLWithPath: item.shareFilePath))
             activeTrimSession = ActiveTrimSession(item: item)
             inputText = ""
-            statusMessage = "Downloaded and copied."
+            if gifURL != nil {
+                statusMessage = "Downloaded GIF and copied."
+            } else if result.isAnimatedGIF {
+                statusMessage = "Downloaded and copied as MP4 (GIF conversion failed)."
+            } else {
+                statusMessage = "Downloaded and copied."
+            }
         } catch {
             statusMessage = error.localizedDescription
         }
 
         isDownloading = false
+    }
+
+    /// Best-effort: if conversion fails, the MP4 is still there and gets used instead.
+    private func convertToGIF(_ videoURL: URL) async -> URL? {
+        statusMessage = "Converting to GIF..."
+        let outputURL = await trimExporter.gifSaveURL(for: videoURL, selection: nil)
+        return try? await trimExporter.exportGIF(sourceURL: videoURL, selection: nil, to: outputURL)
     }
 
     private func presentUpdateResult(
